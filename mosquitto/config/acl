@@ -1,0 +1,12 @@
+# Backend: toàn quyền trên topic ứng dụng, đọc được $SYS cho healthcheck.
+user backend
+topic readwrite #
+topic read $SYS/#
+
+# Mọi client khác (ESP32): chỉ chạm được topic chứa client id của chính nó.
+# Client id của ESP32 = MAC (12 ký tự hex in hoa), nên %c chính là MAC.
+pattern read devices/%c/config
+pattern write devices/%c/status
+pattern read qr/+/%c/control
+pattern write qr/+/%c/response
+pattern write qr/+/%c/data

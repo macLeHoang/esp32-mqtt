@@ -1,0 +1,7 @@
+.env
+.venv/
+node_modules/
+firmware/.pio/
+firmware/.vscode/
+logs/
+*.log

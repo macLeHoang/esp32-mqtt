@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 MQTT Local</title>
+<style>
+  :root {
+    --bg: #f3f5f6; --surface: #fff; --sunken: #e9edef; --fg: #13191e; --muted: #5a666f;
+    --line: #d6dce0; --accent: #0a7568; --accent-soft: #d9efea; --warn: #9a5800; --warn-soft: #f8ead6;
+    --bad: #b42318; --bad-soft: #fbe4e1;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1114; --surface: #141a1f; --sunken: #1b2228; --fg: #e3e8ec; --muted: #94a0aa;
+      --line: #2a333b; --accent: #43c3ae; --accent-soft: #11332e; --warn: #e2a24c; --warn-soft: #33260f;
+      --bad: #f2786b; --bad-soft: #3a1714; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; padding: 18px 20px 40px; max-width: 1500px; margin: 0 auto; }
+  .col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+  section > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
+  .pad { padding: 14px 16px; display: grid; gap: 10px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--sunken); color: var(--muted); }
+  .pill.ok { background: var(--accent-soft); color: var(--accent); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .topics { display: grid; gap: 1px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  input, select, button { font: inherit; color: inherit; }
+  input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  label input, label select { color: var(--fg); font-size: 14px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btns .primary { grid-column: 1 / -1; padding: 8px; }
+  pre { margin: 0; background: var(--sunken); border-radius: 6px; padding: 10px; font: 12px/1.45 var(--mono); overflow-x: auto; max-height: 260px; }
+  #log { font: 12px/1.5 var(--mono); max-height: 520px; overflow: auto; padding: 8px 12px; display: grid; gap: 2px; }
+  .ev { display: grid; grid-template-columns: 64px 74px minmax(0, 1fr); gap: 8px; padding: 2px 0; border-bottom: 1px dashed var(--line); }
+  .ev .k { font-weight: 700; }
+  .ev .body { overflow-wrap: anywhere; }
+  .k.mqtt_in { color: var(--accent); }
+  .k.mqtt_out { color: #4a6fd1; }
+  .k.webhook { color: var(--warn); }
+  .ev.error .body { color: var(--bad); }
+  .empty { padding: 18px 16px; color: var(--muted); }
+  @media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ESP32 MQTT Local</h1>
+  <span id="health" class="pill">đang kiểm tra…</span>
+  <span class="sub">Broker local + giả lập Tingee. Không dùng tiền thật.</span>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2><span>Thiết bị</span><span id="devCount"></span></h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Máy</th><th>Trạng thái</th><th>QR name</th><th>VA (giả lập)</th><th>Topic</th><th>Config</th><th>Gửi lệnh hiển thị</th></tr></thead>
+        <tbody id="devices"></tbody>
+      </table></div>
+      <div id="devEmpty" class="empty" hidden>Chưa có máy nào. Cấp Wi-Fi cho ESP32, máy sẽ tự gọi <span class="mono">POST /api/devices/register</span> và hiện ở đây.</div>
+    </section>
+
+    <section>
+      <h2><span>Giao dịch (biến động số dư)</span><span id="txCount"></span></h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Lúc nhận</th><th>Mã giao dịch</th><th>Máy</th><th style="text-align:right">Số tiền</th><th>Nội dung</th><th>Báo về máy</th></tr></thead>
+        <tbody id="txns"></tbody>
+      </table></div>
+      <div id="txEmpty" class="empty" hidden>Chưa có giao dịch. Dùng khung “Giả lập Tingee” bên phải.</div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2><span>Giả lập Tingee</span></h2>
+      <form class="pad" id="simForm">
+        <label>Máy nhận (theo VA)
+          <select id="simDevice"></select>
+        </label>
+        <label>Hoặc nhập VA bất kỳ (để thử VA không có máy)
+          <input id="simVa" placeholder="để trống = dùng máy đã chọn">
+        </label>
+        <div class="row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <label>Số tiền (VND)<input id="simAmount" type="number" min="1" step="1000" value="50000"></label>
+          <label>Nội dung<input id="simContent" value="Thanh toan don 42"></label>
+        </div>
+        <div class="btns">
+          <button class="primary" type="submit">Chuyển khoản</button>
+          <button type="button" id="simRepeat" title="Gửi lại đúng transactionCode vừa rồi">Gửi lại GD vừa rồi</button>
+          <button type="button" id="simBadSig">Chữ ký sai</button>
+          <button type="button" id="simStale">Timestamp cũ</button>
+          <button type="button" id="simRandom">Số tiền ngẫu nhiên</button>
+        </div>
+        <pre id="simResult">Kết quả webhook sẽ hiện ở đây.</pre>
+      </form>
+    </section>
+
+    <section>
+      <h2><span>Log trực tiếp</span><button type="button" id="clearLog" style="padding:0 8px;font-size:12px">Xoá</button></h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const vnd = (n) => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+let devices = [];
+let lastTxnCode = null;
+
+function ago(iso) {
+  if (!iso) return 'chưa thấy';
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 5) return 'vừa xong';
+  if (s < 60) return `${s} giây trước`;
+  if (s < 3600) return `${Math.round(s / 60)} phút trước`;
+  return new Date(iso).toLocaleString('vi-VN');
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+  const text = await r.text();
+  let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  if (!r.ok) throw Object.assign(new Error(body?.message || body?.error || r.statusText), { status: r.status, body });
+  return body;
+}
+
+async function loadHealth() {
+  try {
+    const h = await api('/api/health');
+    $('#health').textContent = h.mqtt_connected ? 'MQTT đã kết nối' : 'MQTT mất kết nối';
+    $('#health').className = 'pill ' + (h.mqtt_connected ? 'ok' : 'bad');
+  } catch { $('#health').textContent = 'Backend không phản hồi'; $('#health').className = 'pill bad'; }
+}
+
+async function loadDevices() {
+  devices = await api('/api/devices');
+  $('#devCount').textContent = devices.length ? `${devices.length} máy` : '';
+  $('#devEmpty').hidden = devices.length > 0;
+  // Đang gõ trong bảng thì không vẽ lại, tránh mất chữ đang nhập.
+  if (!document.activeElement?.closest?.('#devices')) $('#devices').innerHTML = devices.map((d) => `
+    <tr data-id="${esc(d.device_id)}">
+      <td><b>${esc(d.name)}</b><div class="mono muted">${esc(d.mac)}</div><div class="small muted">${esc(d.hardware ?? '')} · fw ${esc(d.firmware_version ?? '?')}</div></td>
+      <td><span class="pill ${d.online ? 'ok' : 'bad'}">${d.online ? 'online' : 'offline'}</span><div class="small muted">${esc(ago(d.last_seen))}</div>
+        ${d.last_status?.rssi != null ? `<div class="small muted">RSSI ${esc(d.last_status.rssi)} dBm</div>` : ''}</td>
+      <td><div class="row"><input class="mono qr-input" id="qr-${esc(d.device_id)}" value="${esc(d.qr_name)}" size="12" aria-label="QR name">
+        <button type="button" data-act="qr">Đổi</button></div></td>
+      <td class="mono">${esc(d.va_account)}</td>
+      <td class="topics mono small"><span>${esc(d.topics.control)}</span><span class="muted">${esc(d.topics.status)}</span><span class="muted">${esc(d.topics.config)}</span></td>
+      <td><span class="pill ${d.applied_config_version === d.config_version ? 'ok' : 'warn'}">v${esc(d.config_version)}</span>
+        <div class="small muted">máy đã áp dụng: ${d.applied_config_version ? 'v' + esc(d.applied_config_version) : 'chưa'}</div></td>
+      <td><div class="row"><input id="txt-${esc(d.device_id)}" placeholder="Xin chào" size="10" aria-label="Nội dung hiển thị">
+        <button type="button" data-act="display">Gửi</button><button type="button" data-act="ping">Ping</button></div></td>
+    </tr>`).join('');
+
+  const sel = $('#simDevice');
+  const prev = sel.value;
+  sel.innerHTML = devices.length
+    ? devices.map((d) => `<option value="${esc(d.va_account)}">${esc(d.name)} · ${esc(d.qr_name)} · ${esc(d.va_account)}</option>`).join('')
+    : '<option value="">(chưa có máy)</option>';
+  if (devices.some((d) => d.va_account === prev)) sel.value = prev;
+}
+
+const cmdPill = { acked: 'ok', sent: 'warn', pending: 'warn', expired: 'bad', failed: 'bad' };
+const cmdText = { acked: 'máy đã xác nhận', sent: 'đã gửi, chờ ack', pending: 'chờ broker', expired: 'hết hạn', failed: 'thất bại' };
+
+async function loadTxns() {
+  const txns = await api('/api/transactions?limit=50');
+  $('#txCount').textContent = txns.length ? `${txns.length} gần nhất` : '';
+  $('#txEmpty').hidden = txns.length > 0;
+  $('#txns').innerHTML = txns.map((t) => `
+    <tr>
+      <td class="small">${esc(new Date(t.received_at).toLocaleTimeString('vi-VN'))}</td>
+      <td class="mono">${esc(t.transaction_code)}</td>
+      <td class="mono small">${esc(t.device_id ?? '—')}</td>
+      <td class="mono" style="text-align:right"><b>+${esc(vnd(t.amount))}</b></td>
+      <td>${esc(t.content ?? '')}</td>
+      <td>${t.cmd_status ? `<span class="pill ${cmdPill[t.cmd_status] ?? ''}">${esc(cmdText[t.cmd_status] ?? t.cmd_status)}</span>
+        <div class="small muted">${esc(t.cmd_attempts)} lần gửi</div>` : '<span class="pill bad">không có máy</span>'}</td>
+    </tr>`).join('');
+}
+
+let reloadTimer = null;
+function scheduleReload() {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => { loadDevices().catch(() => {}); loadTxns().catch(() => {}); loadHealth(); }, 250);
+}
+
+$('#devices').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.closest('tr').dataset.id;
+  try {
+    if (btn.dataset.act === 'qr') {
+      await api(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ qr_name: $(`#qr-${id}`).value }) });
+    } else {
+      await api(`/api/devices/${id}/commands`, { method: 'POST', body: JSON.stringify({ type: btn.dataset.act, text: $(`#txt-${id}`).value || 'Xin chao' }) });
+    }
+    scheduleReload();
+  } catch (err) { addLog({ ts: new Date().toISOString(), kind: 'ui', level: 'error', message: `Lỗi: ${err.message}` }); }
+});
+
+async function simulate(extra = {}) {
+  const va = $('#simVa').value.trim() || $('#simDevice').value;
+  const body = { va_account: va, amount: Number($('#simAmount').value), content: $('#simContent').value, ...extra };
+  try {
+    const r = await api('/api/sim/tingee', { method: 'POST', body: JSON.stringify(body) });
+    if (!extra.tamper) lastTxnCode = r.sent.transactionCode;
+    $('#simResult').textContent = `Webhook trả về HTTP ${r.webhook_status}\n${JSON.stringify(r.webhook_response, null, 2)}\n\nPayload đã gửi:\n${JSON.stringify(r.sent, null, 2)}`;
+    scheduleReload();
+  } catch (err) { $('#simResult').textContent = `Lỗi: ${err.message}`; }
+}
+$('#simForm').addEventListener('submit', (e) => { e.preventDefault(); simulate(); });
+$('#simRepeat').addEventListener('click', () => lastTxnCode ? simulate({ transaction_code: lastTxnCode }) : ($('#simResult').textContent = 'Chưa có giao dịch nào để gửi lại.'));
+$('#simBadSig').addEventListener('click', () => simulate({ tamper: 'bad_signature' }));
+$('#simStale').addEventListener('click', () => simulate({ tamper: 'stale_timestamp' }));
+$('#simRandom').addEventListener('click', () => { $('#simAmount').value = (Math.floor(Math.random() * 50) + 1) * 10000; simulate(); });
+$('#clearLog').addEventListener('click', () => { $('#log').innerHTML = ''; });
+
+function addLog(e) {
+  const body = e.message ?? `${e.topic}${e.retained ? ' [retained]' : ''}${e.attempt > 1 ? ` [lần ${e.attempt}]` : ''}  ${typeof e.payload === 'string' ? e.payload : JSON.stringify(e.payload)}`;
+  const div = document.createElement('div');
+  div.className = `ev ${e.level === 'error' ? 'error' : ''}`;
+  div.innerHTML = `<span class="muted">${esc(new Date(e.ts).toLocaleTimeString('vi-VN'))}</span><span class="k ${esc(e.kind)}">${esc(e.kind)}</span><span class="body">${esc(body)}</span>`;
+  const log = $('#log');
+  log.prepend(div);
+  while (log.children.length > 300) log.lastChild.remove();
+}
+
+const es = new EventSource('/api/events');
+es.onmessage = (m) => { const e = JSON.parse(m.data); addLog(e); if (e.kind !== 'http') scheduleReload(); };
+es.onerror = () => { $('#health').textContent = 'Mất kết nối backend'; $('#health').className = 'pill bad'; };
+es.onopen = () => loadHealth();
+
+loadHealth(); loadDevices(); loadTxns();
+setInterval(() => { loadDevices().catch(() => {}); loadHealth(); }, 10000);
+</script>
+</body>
+</html>

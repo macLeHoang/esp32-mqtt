@@ -1,0 +1,57 @@
+# Môi trường test local: Mosquitto + backend (web dashboard + giả lập Tingee).
+# Chạy: docker compose up -d --build
+name: esp32-mqtt-local
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: esp32-mosquitto
+    restart: unless-stopped
+    # Tạo password file từ biến môi trường rồi mới chạy mosquitto
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    environment:
+      MQTT_BACKEND_PASS: ${MQTT_BACKEND_PASS:?MQTT_BACKEND_PASS chua dat trong .env}
+      MQTT_DEVICE_PASS: ${MQTT_DEVICE_PASS:?MQTT_DEVICE_PASS chua dat trong .env}
+    ports:
+      # Local test: mở 1883 trong LAN để ESP32 kết nối. Trên VPS chỉ mở 8883 (TLS).
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+      - mosquitto-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -u backend -P \"$$MQTT_BACKEND_PASS\" -t '$$SYS/broker/uptime' -C 1 -W 3 > /dev/null || exit 1"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  backend:
+    build: ./backend
+    container_name: esp32-backend
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      MQTT_URL: mqtt://mosquitto:1883
+      MQTT_BACKEND_USER: backend
+      MQTT_BACKEND_PASS: ${MQTT_BACKEND_PASS}
+      MQTT_DEVICE_USER: device
+      MQTT_DEVICE_PASS: ${MQTT_DEVICE_PASS}
+      PUBLIC_MQTT_HOST: ${PUBLIC_HOST:?PUBLIC_HOST chua dat trong .env}
+      PUBLIC_MQTT_PORT: ${MQTT_PORT:-1883}
+      PROVISION_TOKEN: ${PROVISION_TOKEN:?PROVISION_TOKEN chua dat trong .env}
+      TINGEE_SECRET: ${TINGEE_SECRET:?TINGEE_SECRET chua dat trong .env}
+      SIMULATOR_ENABLED: "true"
+      RETRY_AFTER_SEC: ${RETRY_AFTER_SEC:-10}
+      DB_PATH: /data/app.db
+    ports:
+      - "${HTTP_PORT:-3000}:3000"
+    volumes:
+      - backend-data:/data
+
+volumes:
+  mosquitto-data:
+  backend-data:
